@@ -33,27 +33,31 @@ const upload = multer({
 });
 
 // ── CORS ───────────────────────────────────────────────────
-// Update NETLIFY_URL in your .env to lock this down in production
 function buildCors() {
-  const allowed = [
-    'http://localhost:3000',
-    'http://localhost:8080',
-    'http://127.0.0.1:5500',  // common VS Code live server port
-  ];
-
-  // Add your Netlify URL from env
-  if (process.env.NETLIFY_URL) {
-    allowed.push(process.env.NETLIFY_URL);
-  }
-
   return cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (mobile apps, Postman, curl)
+      // Allow requests with no origin (mobile apps, curl, Postman)
       if (!origin) return callback(null, true);
-      if (allowed.includes(origin)) return callback(null, true);
-      // In development, allow all
+
+      // Always allow localhost for development
+      if (origin.startsWith('http://localhost') ||
+          origin.startsWith('http://127.0.0.1')) {
+        return callback(null, true);
+      }
+
+      // Allow all *.netlify.app subdomains (covers any Netlify deploy URL)
+      if (origin.endsWith('.netlify.app')) return callback(null, true);
+
+      // Allow a specific custom domain if set in env
+      if (process.env.NETLIFY_URL && origin === process.env.NETLIFY_URL) {
+        return callback(null, true);
+      }
+
+      // In development, allow everything
       if (process.env.NODE_ENV !== 'production') return callback(null, true);
-      callback(new Error('Not allowed by CORS'));
+
+      // Block everything else in production
+      callback(new Error('Not allowed by CORS: ' + origin));
     },
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'x-api-key'],
