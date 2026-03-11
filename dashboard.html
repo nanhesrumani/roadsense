@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RoadSense · Admin Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&family=Barlow+Condensed:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg:     #0a0c0f; --bg2: #111418; --bg3: #181c22;
+    --border: #252a32; --text: #e2e8f0; --muted: #6b7280;
+    --accent: #00d4ff;
+    --good:   #39ff6e; --avg: #ffd93d; --hump: #ff9f43;
+    --pothole:#ff6b81; --bad: #ff4757; --obs:  #a29bfe;
+    --font-d: 'Rajdhani', sans-serif;
+    --font-m: 'Share Tech Mono', monospace;
+    --font-u: 'Barlow Condensed', sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:var(--font-u); min-height:100vh; }
+
+  /* ── TOP BAR ── */
+  .topbar {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 24px; background:var(--bg2);
+    border-bottom:1px solid var(--border);
+    position:sticky; top:0; z-index:100;
+  }
+  .logo { font-family:var(--font-d); font-size:22px; font-weight:700; letter-spacing:2px; color:var(--accent); }
+  .logo span { color:var(--text); }
+  .topbar-right { display:flex; align-items:center; gap:16px; }
+  .api-key-input {
+    background:var(--bg3); border:1px solid var(--border); color:var(--text);
+    padding:6px 12px; border-radius:6px; font-family:var(--font-m); font-size:12px;
+    width:200px;
+  }
+  .btn-load {
+    padding:7px 16px; background:var(--accent); color:#000;
+    font-family:var(--font-d); font-size:14px; font-weight:700; letter-spacing:1px;
+    border:none; border-radius:6px; cursor:pointer;
+  }
+  .btn-load:hover { opacity:0.85; }
+
+  /* ── LAYOUT ── */
+  .main { padding:24px; max-width:1400px; margin:0 auto; }
+
+  /* ── STAT CARDS ── */
+  .stat-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; margin-bottom:24px; }
+  .stat-card {
+    background:var(--bg2); border:1px solid var(--border); border-radius:10px;
+    padding:16px; text-align:center;
+  }
+  .stat-val { font-family:var(--font-m); font-size:28px; color:var(--accent); }
+  .stat-label { font-size:10px; color:var(--muted); letter-spacing:2px; margin-top:4px; }
+
+  /* ── LABEL BAR ── */
+  .label-bar-wrap { margin-bottom:24px; }
+  .label-bar { display:flex; height:28px; border-radius:6px; overflow:hidden; }
+  .label-bar-seg { transition:flex 0.5s ease; }
+  .label-legend { display:flex; gap:12px; flex-wrap:wrap; margin-top:8px; }
+  .legend-item { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+  .legend-dot { width:10px; height:10px; border-radius:50%; }
+
+  /* ── SECTION TITLE ── */
+  .section-title {
+    font-family:var(--font-d); font-size:11px; letter-spacing:2px;
+    color:var(--muted); text-transform:uppercase; margin-bottom:12px;
+    padding-bottom:8px; border-bottom:1px solid var(--border);
+  }
+
+  /* ── MAP ── */
+  .map-section { margin-bottom:24px; }
+  #global-map { height:380px; border-radius:10px; border:1px solid var(--border); }
+
+  /* ── TABLE ── */
+  .table-section { margin-bottom:24px; }
+  .table-wrap { overflow-x:auto; border-radius:10px; border:1px solid var(--border); }
+  table { width:100%; border-collapse:collapse; background:var(--bg2); }
+  thead th {
+    padding:10px 14px; text-align:left;
+    font-size:10px; letter-spacing:2px; color:var(--muted); font-weight:600;
+    border-bottom:1px solid var(--border); white-space:nowrap;
+    background:var(--bg3);
+  }
+  tbody tr { border-bottom:1px solid var(--border); transition:background 0.1s; }
+  tbody tr:last-child { border:none; }
+  tbody tr:hover { background:var(--bg3); }
+  td {
+    padding:10px 14px; font-size:13px; white-space:nowrap;
+  }
+  .td-mono { font-family:var(--font-m); font-size:12px; }
+  .td-muted { color:var(--muted); }
+
+  /* ── LABEL PILLS ── */
+  .pills { display:flex; gap:4px; flex-wrap:wrap; }
+  .pill {
+    padding:2px 8px; border-radius:20px;
+    font-family:var(--font-m); font-size:10px; font-weight:700;
+  }
+
+  /* ── DOWNLOAD BUTTON ── */
+  .btn-dl {
+    padding:4px 10px; background:transparent;
+    border:1px solid var(--border); border-radius:4px;
+    color:var(--accent); font-family:var(--font-m); font-size:11px;
+    cursor:pointer; text-decoration:none; display:inline-block;
+    transition:border-color 0.15s;
+  }
+  .btn-dl:hover { border-color:var(--accent); }
+
+  /* ── EMPTY / ERROR ── */
+  .empty { text-align:center; padding:40px; color:var(--muted); font-size:14px; }
+  .status-bar {
+    padding:10px 16px; background:var(--bg3); border-radius:6px;
+    font-family:var(--font-m); font-size:12px; color:var(--muted);
+    margin-bottom:16px; min-height:38px;
+  }
+  .status-bar.error { color:var(--bad); }
+  .status-bar.ok    { color:var(--good); }
+
+  /* ── PAGINATION ── */
+  .pagination { display:flex; gap:8px; align-items:center; justify-content:flex-end; margin-top:12px; }
+  .btn-page {
+    padding:6px 14px; background:var(--bg3); border:1px solid var(--border);
+    color:var(--text); border-radius:4px; cursor:pointer; font-family:var(--font-u); font-size:13px;
+  }
+  .btn-page:disabled { opacity:0.3; cursor:default; }
+  .page-info { font-family:var(--font-m); font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">ROAD<span>SENSE</span> <span style="font-size:13px;color:var(--muted);font-weight:400;">ADMIN</span></div>
+  <div class="topbar-right">
+    <input class="api-key-input" type="password" id="api-key-input" placeholder="API key…" autocomplete="off">
+    <button class="btn-load" id="btn-load">LOAD DATA</button>
+  </div>
+</div>
+
+<div class="main">
+
+  <div class="status-bar" id="status-bar">Enter your API key and click LOAD DATA.</div>
+
+  <!-- Stats -->
+  <div class="stat-grid" id="stat-grid">
+    <div class="stat-card"><div class="stat-val" id="s-rides">—</div><div class="stat-label">TOTAL RIDES</div></div>
+    <div class="stat-card"><div class="stat-val" id="s-samples">—</div><div class="stat-label">TOTAL SAMPLES</div></div>
+    <div class="stat-card"><div class="stat-val" id="s-riders">—</div><div class="stat-label">UNIQUE RIDERS</div></div>
+    <div class="stat-card"><div class="stat-val" id="s-duration">—</div><div class="stat-label">TOTAL RIDE TIME</div></div>
+  </div>
+
+  <!-- Label distribution bar -->
+  <div class="label-bar-wrap">
+    <div class="section-title">Label Distribution (All Rides)</div>
+    <div class="label-bar" id="label-bar"></div>
+    <div class="label-legend" id="label-legend"></div>
+  </div>
+
+  <!-- Global map -->
+  <div class="map-section">
+    <div class="section-title">Global Road Condition Map</div>
+    <div id="global-map"></div>
+  </div>
+
+  <!-- Rides table -->
+  <div class="table-section">
+    <div class="section-title">Rides</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>RIDER ID</th>
+            <th>DEVICE</th>
+            <th>SAMPLES</th>
+            <th>WINDOWS</th>
+            <th>DURATION</th>
+            <th>LABELS</th>
+            <th>UPLOADED</th>
+            <th>CSV</th>
+          </tr>
+        </thead>
+        <tbody id="rides-tbody">
+          <tr><td colspan="9" class="empty">No data loaded.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="pagination">
+      <button class="btn-page" id="btn-prev" disabled>← PREV</button>
+      <span class="page-info" id="page-info">Page 1</span>
+      <button class="btn-page" id="btn-next" disabled>NEXT →</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const LABEL_COLORS = {
+  good:'#39ff6e', avg:'#ffd93d', hump:'#ff9f43',
+  pothole:'#ff6b81', bad:'#ff4757', obstruction:'#a29bfe'
+};
+
+let apiKey = '';
+let globalMap = null;
+let currentPage = 0;
+const PAGE_SIZE = 50;
+let totalRides = 0;
+
+// ── Init map ──────────────────────────────────────────────
+function initMap() {
+  if (globalMap) return;
+  globalMap = L.map('global-map', {
+    center: [20, 0], zoom: 2,
+    zoomControl: true, attributionControl: false
+  });
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom:19 }).addTo(globalMap);
+}
+
+// ── Helpers ───────────────────────────────────────────────
+function formatDuration(ms) {
+  const s = Math.floor(ms/1000), m = Math.floor(s/60), h = Math.floor(m/60);
+  if (h > 0) return `${h}h ${m%60}m`;
+  return `${m}m ${s%60}s`;
+}
+
+function formatNum(n) {
+  if (!n) return '0';
+  if (n >= 1e6) return (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+  return String(n);
+}
+
+function setStatus(msg, type='') {
+  const el = document.getElementById('status-bar');
+  el.textContent = msg;
+  el.className = 'status-bar ' + type;
+}
+
+// ── Load stats ────────────────────────────────────────────
+async function loadStats() {
+  const res = await fetch('/api/stats', { headers: {'x-api-key': apiKey} });
+  if (!res.ok) throw new Error('Stats fetch failed: ' + res.status);
+  const data = await res.json();
+
+  document.getElementById('s-rides').textContent    = formatNum(data.total_rides || 0);
+  document.getElementById('s-samples').textContent  = formatNum(data.total_samples || 0);
+  document.getElementById('s-riders').textContent   = formatNum(data.unique_riders || 0);
+  document.getElementById('s-duration').textContent = data.total_duration_ms ? formatDuration(data.total_duration_ms) : '—';
+
+  // Label bar
+  const totals = data.label_totals || {};
+  const total  = Object.values(totals).reduce((a,b)=>a+b, 0) || 1;
+  const bar    = document.getElementById('label-bar');
+  const legend = document.getElementById('label-legend');
+  bar.innerHTML = ''; legend.innerHTML = '';
+
+  Object.entries(LABEL_COLORS).forEach(([label, color]) => {
+    const count = totals[label] || 0;
+    const pct   = (count / total * 100).toFixed(1);
+    if (count === 0) return;
+    const seg = document.createElement('div');
+    seg.className = 'label-bar-seg';
+    seg.style.cssText = `flex:${count};background:${color};title:${label}`;
+    seg.title = `${label}: ${count} (${pct}%)`;
+    bar.appendChild(seg);
+
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<div class="legend-dot" style="background:${color}"></div>${label} (${count})`;
+    legend.appendChild(item);
+  });
+}
+
+// ── Load rides table ──────────────────────────────────────
+async function loadRides(page = 0) {
+  const offset = page * PAGE_SIZE;
+  const res = await fetch(`/api/rides?limit=${PAGE_SIZE}&offset=${offset}`, {
+    headers: {'x-api-key': apiKey}
+  });
+  if (!res.ok) throw new Error('Rides fetch failed: ' + res.status);
+  const data = await res.json();
+
+  const tbody = document.getElementById('rides-tbody');
+  if (!data.rides || data.rides.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" class="empty">No rides yet.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = data.rides.map(ride => {
+    let counts = {};
+    try { counts = JSON.parse(ride.label_counts || '{}'); } catch(e) {}
+    const pills = Object.entries(counts)
+      .filter(([,v])=>v>0)
+      .map(([l,v])=>`<div class="pill" style="background:${(LABEL_COLORS[l]||'#888')}22;color:${LABEL_COLORS[l]||'#888'}">${l[0].toUpperCase()}×${v}</div>`)
+      .join('');
+
+    return `<tr>
+      <td class="td-mono td-muted">${ride.id}</td>
+      <td class="td-mono">${(ride.rider_id||'').substring(0,8).toUpperCase()}</td>
+      <td class="td-muted" style="max-width:160px;overflow:hidden;text-overflow:ellipsis">${ride.device_model||'—'}</td>
+      <td class="td-mono">${formatNum(ride.sample_count)}</td>
+      <td class="td-mono">${ride.window_count||0}</td>
+      <td class="td-mono">${ride.ride_duration ? formatDuration(ride.ride_duration) : '—'}</td>
+      <td><div class="pills">${pills}</div></td>
+      <td class="td-muted td-mono" style="font-size:11px">${(ride.uploaded_at||'').replace('T',' ').substring(0,16)}</td>
+      <td><a class="btn-dl" href="/api/rides/${ride.id}/csv?key=${encodeURIComponent(apiKey)}">⬇ CSV</a></td>
+    </tr>`;
+  }).join('');
+
+  // Pagination
+  currentPage = page;
+  document.getElementById('btn-prev').disabled = page === 0;
+  document.getElementById('btn-next').disabled = data.rides.length < PAGE_SIZE;
+  document.getElementById('page-info').textContent = `Page ${page + 1}`;
+}
+
+// ── Load map data ─────────────────────────────────────────
+async function loadMapData() {
+  const res = await fetch('/api/mapdata', { headers: {'x-api-key': apiKey} });
+  if (!res.ok) return;
+  const data = await res.json();
+
+  if (!globalMap) return;
+  // Clear existing markers
+  globalMap.eachLayer(l => { if (!(l instanceof L.TileLayer)) globalMap.removeLayer(l); });
+
+  const bounds = [];
+  (data.points || []).forEach(pt => {
+    const color = LABEL_COLORS[pt.label] || '#888';
+    L.circleMarker([pt.lat, pt.lng], {
+      radius: 4, color, fillColor: color,
+      fillOpacity: 0.8, weight: 0
+    }).addTo(globalMap).bindPopup(`<b style="color:#000">${pt.label}</b><br>Ride #${pt.rideId}`);
+    bounds.push([pt.lat, pt.lng]);
+  });
+
+  if (bounds.length > 1) {
+    globalMap.fitBounds(bounds, {padding:[30,30], maxZoom:14});
+  }
+}
+
+// ── Load all ──────────────────────────────────────────────
+async function loadAll() {
+  apiKey = document.getElementById('api-key-input').value.trim();
+  if (!apiKey) {
+    setStatus('Please enter your API key.', 'error');
+    return;
+  }
+
+  setStatus('Loading…');
+  initMap();
+
+  try {
+    await Promise.all([
+      loadStats(),
+      loadRides(0),
+      loadMapData()
+    ]);
+    setStatus(`✓ Data loaded at ${new Date().toLocaleTimeString()}`, 'ok');
+  } catch (err) {
+    setStatus('✗ Error: ' + err.message + ' — check your API key and server URL.', 'error');
+    console.error(err);
+  }
+}
+
+// ── Events ────────────────────────────────────────────────
+document.getElementById('btn-load').addEventListener('click', loadAll);
+document.getElementById('api-key-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') loadAll();
+});
+
+document.getElementById('btn-prev').addEventListener('click', () => {
+  if (currentPage > 0) loadRides(currentPage - 1);
+});
+document.getElementById('btn-next').addEventListener('click', () => {
+  loadRides(currentPage + 1);
+});
+
+// Auto-init map on load
+initMap();
+</script>
+</body>
+</html>
